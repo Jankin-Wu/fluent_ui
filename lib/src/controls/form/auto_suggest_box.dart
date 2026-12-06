@@ -436,7 +436,7 @@ class AutoSuggestBox<T> extends StatefulWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties
-      ..add(IterableProperty<AutoSuggestBoxItem<T>>('items', items))
+      ..add(IntProperty('itemCount', items.length))
       ..add(
         ObjectFlagProperty<ValueChanged<AutoSuggestBoxItem<T>>?>(
           'onSelected',
@@ -653,12 +653,16 @@ class AutoSuggestBoxState<T> extends State<AutoSuggestBox<T>> {
     final double overlayOffsetY;
     final double maxHeight;
     if (showAbove) {
-      maxHeight = spaceAbove.clamp(0.0, widget.maxPopupHeight);
+      maxHeight = clampDouble(spaceAbove, 0, widget.maxPopupHeight);
       overlayOffsetY = -(maxHeight + 0.8);
     } else {
       overlayOffsetY = box.size.height + 0.8;
       final overlayY = globalOffset.dy + box.size.height;
-      maxHeight = (screenHeight - overlayY).clamp(0.0, widget.maxPopupHeight);
+      maxHeight = clampDouble(
+        screenHeight - overlayY,
+        0,
+        widget.maxPopupHeight,
+      );
     }
 
     Widget child = PositionedDirectional(
@@ -781,7 +785,11 @@ class AutoSuggestBoxState<T> extends State<AutoSuggestBox<T>> {
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 2),
             child: IconButton(
-              icon: const WindowsIcon(WindowsIcons.chrome_close, size: 9),
+              icon: const WindowsIcon(
+                WindowsIcons.chrome_close,
+                fallbackIcon: FluentIcons.chrome_close,
+                size: 9,
+              ),
               onPressed: () {
                 _controller.clear();
                 widget.onChanged?.call(
@@ -977,8 +985,9 @@ class _AutoSuggestBoxOverlayState<T> extends State<_AutoSuggestBoxOverlay<T>> {
   /// Returns the tile height adjusted for the given visual density.
   @visibleForTesting
   static double adjustedTileHeight(VisualDensity density) {
-    return (_tileHeight + density.baseSizeAdjustment.dy).clamp(
-      0.0,
+    return clampDouble(
+      _tileHeight + density.baseSizeAdjustment.dy,
+      0,
       double.infinity,
     );
   }
@@ -1023,6 +1032,11 @@ class _AutoSuggestBoxOverlayState<T> extends State<_AutoSuggestBoxOverlay<T>> {
 
     final theme = FluentTheme.of(context);
     final localizations = FluentLocalizations.of(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: widget.showAbove
+          ? const BorderRadius.vertical(top: Radius.circular(4))
+          : const BorderRadius.vertical(bottom: Radius.circular(4)),
+    );
 
     return MediaQuery.withNoTextScaling(
       child: TextFieldTapRegion(
@@ -1031,12 +1045,7 @@ class _AutoSuggestBoxOverlayState<T> extends State<_AutoSuggestBoxOverlay<T>> {
           child: Container(
             constraints: BoxConstraints(maxHeight: widget.maxHeight),
             decoration: ShapeDecoration(
-              shape: RoundedRectangleBorder(
-                borderRadius: widget.showAbove
-                    ? const BorderRadius.vertical(top: Radius.circular(4))
-                    : const BorderRadius.vertical(bottom: Radius.circular(4)),
-              ),
-              color: theme.resources.cardBackgroundFillColorDefault,
+              shape: shape,
               shadows: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
@@ -1053,6 +1062,8 @@ class _AutoSuggestBoxOverlayState<T> extends State<_AutoSuggestBoxOverlay<T>> {
               ],
             ),
             child: Acrylic(
+              shape: shape,
+              luminosityAlpha: theme.acrylicLuminosityOpacity,
               child: ValueListenableBuilder<TextEditingValue>(
                 valueListenable: widget.controller,
                 builder: (context, value, _) {

@@ -508,7 +508,8 @@ class _FlyoutPositionDelegate extends SingleChildLayoutDelegate {
       return clampDouble(
         y,
         margin,
-        (rootSize.height - flyoutSize.height - margin).clamp(
+        clampDouble(
+          rootSize.height - flyoutSize.height - margin,
           margin,
           rootSize.height - margin,
         ),
@@ -645,7 +646,8 @@ typedef FlyoutTransitionBuilder =
 ///  * [FlyoutTarget], the widget that flyouts attach to
 ///  * [Flyout], for displaying contextual UI
 ///  * <https://learn.microsoft.com/en-us/windows/apps/design/controls/dialogs-and-flyouts/flyouts>
-class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
+class FlyoutController
+    with ChangeNotifier, WidgetsBindingObserver, Diagnosticable {
   /// Creates a flyout controller.
   FlyoutController() {
     WidgetsBinding.instance.addObserver(this);
@@ -699,6 +701,14 @@ class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
   }
 
   NavigatorState? _currentNavigator;
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(FlagProperty('isAttached', value: isAttached, ifFalse: 'detached'))
+      ..add(FlagProperty('isOpen', value: isOpen, ifFalse: 'closed'));
+  }
 
   /// Shows a flyout.
   ///
@@ -790,7 +800,7 @@ class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
     FlyoutTransitionBuilder? transitionBuilder,
     Duration? transitionDuration,
     Duration? reverseTransitionDuration = Duration.zero,
-    Curve transitionCurve = Curves.linear,
+    Curve transitionCurve = const Cubic(0, 0, 0, 1),
     Offset? position,
     RouteSettings? settings,
     GestureRecognizer? barrierRecognizer,
@@ -804,10 +814,20 @@ class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
     final textDirection = Directionality.of(context);
 
     final theme = FluentTheme.of(context);
-    transitionDuration ??= theme.fastAnimationDuration;
+    transitionDuration ??= theme.mediumAnimationDuration;
     reverseTransitionDuration ??= transitionDuration;
 
     _currentNavigator = navigatorKey ?? Navigator.of(context);
+
+    // The flyout is pushed on the navigator, so it would inherit the themes
+    // above the navigator rather than the ones around the target, such as a
+    // nested FluentTheme. Re-apply the target's themes in the route. A
+    // navigator passed with navigatorKey isn't necessarily an ancestor of the
+    // target, so then capture every theme up to the root.
+    final capturedThemes = InheritedTheme.capture(
+      from: context,
+      to: navigatorKey == null ? _currentNavigator!.context : null,
+    );
 
     final Offset targetOffset;
     final Size targetSize;
@@ -835,12 +855,32 @@ class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
       pageBuilder: (context, animation, secondary) {
         transitionBuilder ??= (context, animation, placementMode, flyout) {
           switch (placementMode) {
+            case FlyoutPlacementMode.rightTop:
+            case FlyoutPlacementMode.rightCenter:
+            case FlyoutPlacementMode.rightBottom:
+              return SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(-0.04, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: flyout,
+              );
+            case FlyoutPlacementMode.leftTop:
+            case FlyoutPlacementMode.leftCenter:
+            case FlyoutPlacementMode.leftBottom:
+              return SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0.04, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: flyout,
+              );
             case FlyoutPlacementMode.topCenter:
             case FlyoutPlacementMode.topLeft:
             case FlyoutPlacementMode.topRight:
               return SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.25),
+                  begin: const Offset(0, 0.15),
                   end: Offset.zero,
                 ).animate(animation),
                 child: flyout,
@@ -859,33 +899,39 @@ class FlyoutController with ChangeNotifier, WidgetsBindingObserver {
           }
         };
 
-        return _FlyoutPage(
-          navigator: _currentNavigator ?? Navigator.of(context),
-          targetRect: targetRect,
-          attachState: _attachState,
-          targetOffset: targetOffset,
-          targetSize: targetSize,
-          flyoutKey: flyoutKey,
-          navigatorBox: navigatorBox,
-          barrierColor: barrierColor,
-          barrierRecognizer: barrierRecognizer,
-          barrierDismissible: barrierDismissible,
-          dismissWithEsc: dismissWithEsc,
-          dismissOnPointerMoveAway: dismissOnPointerMoveAway,
-          placementMode: placementMode,
-          autoModeConfiguration: autoModeConfiguration,
-          forceAvailableSpace: forceAvailableSpace,
-          shouldConstrainToRootBounds: shouldConstrainToRootBounds,
-          additionalOffset: additionalOffset,
-          margin: margin,
-          transitionBuilder: transitionBuilder!,
-          animation: CurvedAnimation(curve: transitionCurve, parent: animation),
-          transitionDuration: transitionDuration,
-          reverseTransitionDuration: reverseTransitionDuration,
-          position: position,
-          builder: builder,
-          buildTarget: buildTarget,
-          textDirection: textDirection,
+        return capturedThemes.wrap(
+          _FlyoutPage(
+            navigator: _currentNavigator ?? Navigator.of(context),
+            targetRect: targetRect,
+            attachState: _attachState,
+            targetOffset: targetOffset,
+            targetSize: targetSize,
+            flyoutKey: flyoutKey,
+            navigatorBox: navigatorBox,
+            barrierColor: barrierColor,
+            barrierRecognizer: barrierRecognizer,
+            barrierDismissible: barrierDismissible,
+            dismissWithEsc: dismissWithEsc,
+            dismissOnPointerMoveAway: dismissOnPointerMoveAway,
+            placementMode: placementMode,
+            autoModeConfiguration: autoModeConfiguration,
+            forceAvailableSpace: forceAvailableSpace,
+            shouldConstrainToRootBounds: shouldConstrainToRootBounds,
+            additionalOffset: additionalOffset,
+            margin: margin,
+            transitionBuilder: transitionBuilder!,
+            transitionCurve: transitionCurve,
+            animation: CurvedAnimation(
+              curve: transitionCurve,
+              parent: animation,
+            ),
+            transitionDuration: transitionDuration,
+            reverseTransitionDuration: reverseTransitionDuration,
+            position: position,
+            builder: builder,
+            buildTarget: buildTarget,
+            textDirection: textDirection,
+          ),
         );
       },
     );
@@ -984,6 +1030,7 @@ class _FlyoutPage extends StatelessWidget {
     required this.additionalOffset,
     required this.margin,
     required this.transitionBuilder,
+    required this.transitionCurve,
     required this.animation,
     required this.transitionDuration,
     required this.reverseTransitionDuration,
@@ -1012,6 +1059,7 @@ class _FlyoutPage extends StatelessWidget {
   final double additionalOffset;
   final double margin;
   final FlyoutTransitionBuilder transitionBuilder;
+  final Curve transitionCurve;
   final Animation<double> animation;
   final Duration? transitionDuration;
   final Duration? reverseTransitionDuration;
@@ -1197,7 +1245,7 @@ class _FlyoutPage extends StatelessWidget {
         return Directionality(
           textDirection: textDirection,
           child: FadeTransition(
-            opacity: CurvedAnimation(curve: Curves.ease, parent: animation),
+            opacity: CurvedAnimation(curve: transitionCurve, parent: animation),
             child: box,
           ),
         );
@@ -1237,6 +1285,12 @@ class FlyoutTarget extends StatefulWidget {
 
   @override
   State<FlyoutTarget> createState() => _FlyoutTargetState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(ObjectFlagProperty.has('controller', controller));
+  }
 }
 
 class _FlyoutTargetState extends State<FlyoutTarget> {

@@ -82,6 +82,7 @@ class Tooltip extends StatefulWidget {
     this.enableFeedback,
     this.enableTapToDismiss = true,
     this.onTriggered,
+    this.interactive = false,
   }) : assert(
          (message == null) != (richMessage == null),
          'Either `message` or `richMessage` must be specified',
@@ -142,6 +143,16 @@ class Tooltip extends StatefulWidget {
   /// {@macro flutter.widgets.RawTooltip.onTriggered}
   final TooltipTriggeredCallback? onTriggered;
 
+  /// Whether the tooltip overlay takes part in hit testing and stays visible
+  /// while the pointer hovers it, so its content (e.g. links in [richMessage])
+  /// can be interacted with.
+  ///
+  /// When true, a short dismiss delay gives the pointer time to travel from
+  /// the [child] to the overlay across the gap between them.
+  ///
+  /// Defaults to false.
+  final bool interactive;
+
   /// {@macro flutter.widgets.RawTooltip.dismissAllToolTips}
   static bool dismissAllToolTips() => RawTooltip.dismissAllToolTips();
 
@@ -199,6 +210,13 @@ class Tooltip extends StatefulWidget {
           'onTriggered',
           onTriggered,
           defaultValue: null,
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'interactive',
+          value: interactive,
+          ifTrue: 'interactive overlay',
         ),
       );
   }
@@ -274,7 +292,12 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
   }
 
   void _handleMouseHover(PointerHoverEvent event) {
-    _mousePosition = event.position;
+    // The tooltip is laid out in the coordinates of the nearest overlay, which
+    // is not necessarily at the window origin.
+    final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
+    _mousePosition = overlay is RenderBox
+        ? overlay.globalToLocal(event.position)
+        : event.position;
   }
 
   void _handleMouseExit(PointerExitEvent event) {
@@ -324,7 +347,7 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
     assert(debugCheckHasDirectionality(context));
 
     final theme = FluentTheme.of(context);
-    final defaultTextStyle = theme.typography.body!;
+    final defaultTextStyle = theme.typography.body;
     final defaultDecoration = BoxDecoration(
       color: theme.menuColor,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
@@ -364,14 +387,16 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
         },
         hoverDelay: _waitDuration,
         touchDelay: _showDuration,
-        dismissDelay: Duration.zero,
+        dismissDelay: widget.interactive
+            ? const Duration(milliseconds: 300)
+            : Duration.zero,
         triggerMode: _triggerMode,
         enableFeedback: _enableFeedback,
         enableTapToDismiss: widget.enableTapToDismiss,
         onTriggered: widget.onTriggered,
         animationStyle: _animationStyle,
         positionDelegate: _computePosition,
-        ignorePointer: true,
+        ignorePointer: !widget.interactive,
         child: child,
       );
     }
@@ -429,6 +454,12 @@ class TooltipTheme extends InheritedTheme {
     return TooltipThemeData.standard(
       theme,
     ).merge(theme.tooltipTheme).merge(inheritedTheme?.data);
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(DiagnosticsProperty<TooltipThemeData>('data', data));
   }
 
   @override
@@ -530,8 +561,9 @@ class TooltipThemeData with Diagnosticable {
   /// Creates the standard [TooltipThemeData] based on the given [theme].
   factory TooltipThemeData.standard(FluentThemeData theme) {
     return TooltipThemeData(
-      height: (32 + theme.visualDensity.baseSizeAdjustment.dy).clamp(
-        0.0,
+      height: clampDouble(
+        32 + theme.visualDensity.baseSizeAdjustment.dy,
+        0,
         double.infinity,
       ),
       verticalOffset: 24,
@@ -549,7 +581,9 @@ class TooltipThemeData with Diagnosticable {
       }(),
       showDuration: const Duration(milliseconds: 1500),
       waitDuration: const Duration(seconds: 1),
-      textStyle: theme.typography.caption,
+      textStyle: theme.typography.caption?.copyWith(
+        color: theme.resources.textFillColorPrimary,
+      ),
       decoration: () {
         final radius = BorderRadius.circular(4);
         final shadow = [
@@ -561,13 +595,13 @@ class TooltipThemeData with Diagnosticable {
         ];
         if (theme.brightness == Brightness.light) {
           return BoxDecoration(
-            color: Colors.white,
+            color: theme.resources.systemFillColorSolidNeutralBackground,
             borderRadius: radius,
             boxShadow: shadow,
           );
         } else {
           return BoxDecoration(
-            color: Colors.grey,
+            color: theme.resources.systemFillColorSolidNeutralBackground,
             borderRadius: radius,
             boxShadow: shadow,
           );
@@ -670,7 +704,7 @@ class _TooltipContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTextStyle.merge(
-      style: FluentTheme.of(context).typography.body!,
+      style: FluentTheme.of(context).typography.body,
       child: Container(
         decoration: decoration,
         padding: padding,

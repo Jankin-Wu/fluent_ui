@@ -50,6 +50,19 @@ class CommandBarCard extends StatelessWidget {
   final Color? backgroundColor;
 
   @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(DiagnosticsProperty<EdgeInsetsGeometry>('margin', margin))
+      ..add(DiagnosticsProperty<EdgeInsetsGeometry>('padding', padding))
+      ..add(
+        DiagnosticsProperty<BorderRadiusGeometry>('borderRadius', borderRadius),
+      )
+      ..add(ColorProperty('borderColor', borderColor))
+      ..add(ColorProperty('backgroundColor', backgroundColor));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Card(
       margin: margin,
@@ -214,12 +227,66 @@ class CommandBar extends StatefulWidget {
                : CrossAxisAlignment.center);
 
   @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IterableProperty<CommandBarItem>('primaryItems', primaryItems))
+      ..add(
+        IterableProperty<CommandBarItem>(
+          'secondaryItems',
+          secondaryItems,
+          defaultValue: const [],
+        ),
+      )
+      ..add(
+        EnumProperty<CommandBarOverflowBehavior>(
+          'overflowBehavior',
+          overflowBehavior,
+          defaultValue: CommandBarOverflowBehavior.dynamicOverflow,
+        ),
+      )
+      ..add(DoubleProperty('compactBreakpointWidth', compactBreakpointWidth))
+      ..add(DiagnosticsProperty<bool>('isCompact', isCompact))
+      ..add(
+        EnumProperty<MainAxisAlignment>(
+          'mainAxisAlignment',
+          mainAxisAlignment,
+          defaultValue: MainAxisAlignment.start,
+        ),
+      )
+      ..add(
+        EnumProperty<CrossAxisAlignment>(
+          'crossAxisAlignment',
+          crossAxisAlignment,
+        ),
+      )
+      ..add(
+        EnumProperty<MainAxisAlignment>(
+          'overflowItemAlignment',
+          overflowItemAlignment,
+          defaultValue: MainAxisAlignment.end,
+        ),
+      )
+      ..add(
+        EnumProperty<Axis>(
+          'direction',
+          direction,
+          defaultValue: Axis.horizontal,
+        ),
+      );
+  }
+
+  @override
   State<CommandBar> createState() => CommandBarState();
 }
 
 class CommandBarState extends State<CommandBar> {
   /// The controller for the secondary menu popup.
+  ///
+  /// This remains available for source compatibility. CommandBar owns the
+  /// anchored menu lifecycle; it no longer pushes a flyout route.
   final secondaryFlyoutController = FlyoutController();
+  final _secondaryMenuController = MenuController();
   List<int> _dynamicallyHiddenPrimaryItems = [];
 
   /// The list of all secondary items, including the dynamically hidden primary
@@ -240,52 +307,25 @@ class CommandBarState extends State<CommandBar> {
   ///
   /// This function will return a future that will be completed when the action
   /// is completed.
-  Future<void> toggleSecondaryMenu() async {
-    if (secondaryFlyoutController.isOpen) {
-      secondaryFlyoutController.close<void>();
-      if (mounted) setState(() {});
-      return;
+  void _closeSecondaryMenu() {
+    if (_secondaryMenuController.isOpen) {
+      _secondaryMenuController.close();
     }
-
-    final future = secondaryFlyoutController.showFlyout<void>(
-      buildTarget: true,
-      autoModeConfiguration: FlyoutAutoConfiguration(
-        preferredMode:
-            (widget.direction == Axis.horizontal
-                    ? FlyoutPlacementMode.bottomRight
-                    : FlyoutPlacementMode.rightTop)
-                .resolve(Directionality.of(context)),
-      ),
-      additionalOffset: 0,
-      builder: (context) {
-        return FlyoutContent(
-          padding: kDefaultMenuPadding,
-          constraints: const BoxConstraints(maxWidth: 200),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: allSecondaryItems.map((item) {
-              return Padding(
-                padding: kDefaultMenuItemMargin,
-                child: item.build(
-                  context,
-                  CommandBarItemDisplayMode.inSecondary,
-                ),
-              );
-            }).toList(),
-          ),
-        );
-      },
-    );
-    // Update immediately to show tooltip change
     if (mounted) setState(() {});
+  }
 
-    await future;
-    // Update after flyout closes to restore visual state
-    if (mounted) setState(() {});
+  Future<void> toggleSecondaryMenu() async {
+    if (_secondaryMenuController.isOpen) {
+      _closeSecondaryMenu();
+    } else {
+      _secondaryMenuController.open();
+      if (mounted) setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    _secondaryMenuController.close();
     secondaryFlyoutController.dispose();
     super.dispose();
   }
@@ -341,10 +381,13 @@ class CommandBarState extends State<CommandBar> {
       } else {
         overflowItem = CommandBarButton(
           onPressed: toggleSecondaryMenu,
-          tooltip: secondaryFlyoutController.isOpen
+          tooltip: _secondaryMenuController.isOpen
               ? FluentLocalizations.of(context).seeLess
               : FluentLocalizations.of(context).seeMore,
-          icon: const WindowsIcon(WindowsIcons.more),
+          icon: const WindowsIcon(
+            WindowsIcons.more,
+            fallbackIcon: FluentIcons.more,
+          ),
         );
       }
 
@@ -426,25 +469,88 @@ class CommandBarState extends State<CommandBar> {
     if (widget._isExpanded) {
       w = listBuilder.call(children: [Expanded(child: w)]);
     }
+    final commandBarTheme = CommandBarTheme.of(context);
     w = Container(
-      padding: const EdgeInsetsDirectional.all(4),
-      decoration: ShapeDecoration(
-        color: secondaryFlyoutController.isOpen
-            ? theme.menuColor.withValues(alpha: kMenuColorOpacity)
-            : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
-          side: BorderSide(
-            color: secondaryFlyoutController.isOpen
-                ? theme.inactiveBackgroundColor
-                : Colors.transparent,
-          ),
-        ),
-      ),
+      padding: commandBarTheme.padding,
+      decoration: _secondaryMenuController.isOpen
+          ? commandBarTheme.openDecoration
+          : commandBarTheme.decoration,
       child: w,
     );
 
-    return FlyoutTarget(controller: secondaryFlyoutController, child: w);
+    return FlyoutTarget(
+      controller: secondaryFlyoutController,
+      child: RawMenuAnchor(
+        controller: _secondaryMenuController,
+        onClose: () {
+          if (mounted) setState(() {});
+        },
+        onOpenRequested: (position, showOverlay) => showOverlay(),
+        onCloseRequested: (hideOverlay) => hideOverlay(),
+        overlayBuilder: (context, info) {
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: ModalBarrier(
+                  color: Colors.transparent,
+
+                  onDismiss: _closeSecondaryMenu,
+                ),
+              ),
+              CustomSingleChildLayout(
+                delegate: _CommandBarOverflowPositionDelegate(
+                  anchorRect: info.anchorRect,
+                  overlaySize: info.overlaySize,
+                  textDirection: Directionality.of(context),
+                ),
+                child: TapRegion(
+                  groupId: info.tapRegionGroupId,
+                  child: _CommandBarOverflowScope(
+                    close: _closeSecondaryMenu,
+                    // Uses the same padding and item margin as [MenuFlyout],
+                    // so the overflow menu is spaced like every other menu,
+                    // and sizes to its content within the WinUI overflow
+                    // presenter width bounds.
+                    child: IntrinsicWidth(
+                      child: FlyoutContent(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: BorderSide(
+                            color: theme.resources.surfaceStrokeColorFlyout,
+                          ),
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 160,
+                          maxWidth: 480,
+                        ),
+                        padding: kDefaultMenuPadding,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: allSecondaryItems.map((item) {
+                              return Padding(
+                                padding: kDefaultMenuItemMargin,
+                                child: item.build(
+                                  context,
+                                  CommandBarItemDisplayMode.inSecondary,
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        builder: (context, controller, child) => child!,
+        child: w,
+      ),
+    );
   }
 
   @override
@@ -590,6 +696,226 @@ class CommandBarItemInPrimary extends StatelessWidget {
   }
 }
 
+/// An inherited widget that defines the configuration for [CommandBar]s in
+/// this widget's subtree.
+class CommandBarTheme extends InheritedTheme {
+  /// Creates a theme that controls how descendant [CommandBar]s should look
+  /// like.
+  const CommandBarTheme({required this.data, required super.child, super.key});
+
+  /// The properties for descendant [CommandBar] widgets.
+  final CommandBarThemeData data;
+
+  /// Creates a theme that merges the nearest [CommandBarTheme] with [data].
+  static Widget merge({
+    required CommandBarThemeData data,
+    required Widget child,
+    Key? key,
+  }) {
+    return Builder(
+      builder: (context) {
+        return CommandBarTheme(
+          key: key,
+          data: CommandBarTheme.of(context).merge(data),
+          child: child,
+        );
+      },
+    );
+  }
+
+  /// Returns the closest [CommandBarThemeData] which encloses the given
+  /// context.
+  ///
+  /// Resolution order:
+  /// 1. Defaults from [CommandBarThemeData.standard]
+  /// 2. Global theme from [FluentThemeData.commandBarTheme]
+  /// 3. Local [CommandBarTheme] ancestor
+  ///
+  /// Typical usage is as follows:
+  ///
+  /// ```dart
+  /// CommandBarThemeData theme = CommandBarTheme.of(context);
+  /// ```
+  static CommandBarThemeData of(BuildContext context) {
+    assert(debugCheckHasFluentTheme(context));
+    final theme = FluentTheme.of(context);
+    final inheritedTheme = context
+        .dependOnInheritedWidgetOfExactType<CommandBarTheme>();
+    return CommandBarThemeData.standard(
+      theme,
+    ).merge(theme.commandBarTheme).merge(inheritedTheme?.data);
+  }
+
+  @override
+  Widget wrap(BuildContext context, Widget child) {
+    return CommandBarTheme(data: data, child: child);
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(DiagnosticsProperty<CommandBarThemeData>('data', data));
+  }
+
+  @override
+  bool updateShouldNotify(CommandBarTheme oldWidget) => data != oldWidget.data;
+}
+
+/// Theme data for [CommandBar] widgets.
+///
+/// Describes the frame drawn around the command bar items. By default, the
+/// frame is transparent while the overflow menu is closed and filled while it
+/// is open.
+@immutable
+class CommandBarThemeData with Diagnosticable {
+  /// The padding between the frame and the command bar items.
+  ///
+  /// Defaults to 4 pixels on every side.
+  final EdgeInsetsGeometry? padding;
+
+  /// The decoration of the frame while the overflow menu is closed.
+  ///
+  /// The space the decoration reserves for its border, if any, is added to
+  /// [padding]. Give [decoration] and [openDecoration] borders of the same
+  /// width so that opening the overflow menu does not resize the command bar.
+  final Decoration? decoration;
+
+  /// The decoration of the frame while the overflow menu is open.
+  ///
+  /// See also:
+  ///
+  ///  * [decoration], the decoration used while the overflow menu is closed.
+  final Decoration? openDecoration;
+
+  /// Creates a command bar theme data.
+  const CommandBarThemeData({
+    this.padding,
+    this.decoration,
+    this.openDecoration,
+  });
+
+  /// Creates the standard [CommandBarThemeData] based on the given [theme].
+  factory CommandBarThemeData.standard(FluentThemeData theme) {
+    final res = theme.resources;
+    ShapeDecoration frame({required Color color, required Color borderColor}) {
+      return ShapeDecoration(
+        color: color,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: BorderSide(color: borderColor),
+        ),
+      );
+    }
+
+    return CommandBarThemeData(
+      padding: const EdgeInsetsDirectional.all(4),
+      // The closed frame reserves the open-state border so opening the menu
+      // does not move neighboring controls.
+      decoration: frame(
+        color: res.controlFillColorTransparent,
+        borderColor: res.controlFillColorTransparent,
+      ),
+      openDecoration: frame(
+        color: res.layerOnAcrylicFillColorDefault,
+        borderColor: res.cardStrokeColorDefaultSolid,
+      ),
+    );
+  }
+
+  /// Linearly interpolates between two [CommandBarThemeData] objects.
+  ///
+  /// {@macro fluent_ui.lerp.t}
+  static CommandBarThemeData lerp(
+    CommandBarThemeData? a,
+    CommandBarThemeData? b,
+    double t,
+  ) {
+    return CommandBarThemeData(
+      padding: EdgeInsetsGeometry.lerp(a?.padding, b?.padding, t),
+      decoration: Decoration.lerp(a?.decoration, b?.decoration, t),
+      openDecoration: Decoration.lerp(a?.openDecoration, b?.openDecoration, t),
+    );
+  }
+
+  /// Merges this [CommandBarThemeData] with another, with the other taking
+  /// precedence.
+  CommandBarThemeData merge(CommandBarThemeData? style) {
+    if (style == null) return this;
+    return CommandBarThemeData(
+      padding: style.padding ?? padding,
+      decoration: style.decoration ?? decoration,
+      openDecoration: style.openDecoration ?? openDecoration,
+    );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(DiagnosticsProperty<EdgeInsetsGeometry>('padding', padding))
+      ..add(DiagnosticsProperty<Decoration>('decoration', decoration))
+      ..add(DiagnosticsProperty<Decoration>('openDecoration', openDecoration));
+  }
+}
+
+class _CommandBarOverflowPositionDelegate extends SingleChildLayoutDelegate {
+  const _CommandBarOverflowPositionDelegate({
+    required this.anchorRect,
+    required this.overlaySize,
+    required this.textDirection,
+  });
+
+  final Rect anchorRect;
+  final Size overlaySize;
+  final TextDirection textDirection;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return BoxConstraints.loose(overlaySize);
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final spaceAbove = anchorRect.top;
+    final spaceBelow = overlaySize.height - anchorRect.bottom;
+    final openAbove = childSize.height > spaceBelow && spaceAbove > spaceBelow;
+    final top = openAbove
+        ? anchorRect.top - childSize.height
+        : anchorRect.bottom;
+    // Keep the presenter attached to the logical end of the overflow
+    // affordance, matching the native CommandBar overflow presenter.
+    final horizontal = textDirection == TextDirection.rtl
+        ? anchorRect.left
+        : anchorRect.right - childSize.width;
+    return Offset(
+      clampDouble(horizontal, 0, overlaySize.width - childSize.width),
+      clampDouble(top, 0, overlaySize.height - childSize.height),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_CommandBarOverflowPositionDelegate oldDelegate) {
+    return anchorRect != oldDelegate.anchorRect ||
+        overlaySize != oldDelegate.overlaySize ||
+        textDirection != oldDelegate.textDirection;
+  }
+}
+
+class _CommandBarOverflowScope extends InheritedWidget {
+  const _CommandBarOverflowScope({required this.close, required super.child});
+
+  final VoidCallback close;
+
+  static _CommandBarOverflowScope? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_CommandBarOverflowScope>();
+  }
+
+  @override
+  bool updateShouldNotify(_CommandBarOverflowScope oldWidget) =>
+      close != oldWidget.close;
+}
+
 /// Buttons are the most common control to put within a [CommandBar].
 /// They are composed of an (optional) icon and an (optional) label.
 class CommandBarButton extends CommandBarItem {
@@ -659,6 +985,12 @@ class CommandBarButton extends CommandBarItem {
           focusNode: focusNode,
           autofocus: autofocus,
           style: ButtonStyle(
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              final theme = FluentTheme.of(context);
+              return states.contains(WidgetState.disabled)
+                  ? theme.resources.textFillColorDisabled
+                  : theme.resources.textFillColorPrimary;
+            }),
             backgroundColor: WidgetStateProperty.resolveWith((states) {
               final theme = FluentTheme.of(context);
               return ButtonThemeData.uncheckedInputColor(
@@ -686,19 +1018,41 @@ class CommandBarButton extends CommandBarItem {
         }
         return button;
       case CommandBarItemDisplayMode.inSecondary:
-        return MenuFlyoutItem(
+        final tooltipText = tooltip;
+        final close = _CommandBarOverflowScope.maybeOf(context)?.close;
+        final item = MenuFlyoutItem(
           key: key,
-          onPressed: onPressed,
+          onPressed: onPressed == null
+              ? null
+              : () {
+                  close?.call();
+                  onPressed?.call();
+                },
           onLongPress: onLongPress,
           leading: icon,
           text: label ?? const SizedBox.shrink(),
-          trailing: () {
-            if (trailing != null) return trailing;
-            if (tooltip != null) return Text(tooltip!);
-            return null;
-          }(),
-          closeAfterClick: closeAfterClick,
-        ).build(context);
+          trailing:
+              trailing ??
+              (tooltipText == null
+                  ? null
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Text(
+                        tooltipText,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: FluentTheme.of(
+                            context,
+                          ).resources.textFillColorSecondary,
+                        ),
+                      ),
+                    )),
+          closeAfterClick: closeAfterClick && close == null,
+        );
+        final built = item.build(context);
+        return tooltipText == null
+            ? built
+            : Tooltip(message: tooltipText, child: built);
     }
   }
 }

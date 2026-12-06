@@ -1,36 +1,16 @@
-export 'package:flutter/material.dart'
+export 'package:flutter/widgets.dart' hide TextBox;
+export 'package:material_ui/material_ui.dart'
     show
-        AdaptiveTextSelectionToolbar,
-        AnimatedIcon,
-        AnimatedIconData,
-        AnimatedIcons,
-        Brightness,
-        CircleAvatar,
-        DatePickerMode,
-        DateTimeRange,
-        DateUtils,
-        DefaultMaterialLocalizations,
-        Feedback,
-        FlutterLogo,
-        HourFormat,
         MaterialLocalizations,
-        ReorderableDragStartListener,
-        ReorderableListView,
-        SelectableDayPredicate,
         SelectableText,
         SelectionArea,
-        TextInputAction,
-        TextMagnifier,
         TextSelectionTheme,
         TextSelectionThemeData,
-        ThemeExtension,
         ThemeMode,
-        TooltipTriggerMode,
         TooltipVisibility,
         VisualDensity,
         kElevationToShadow,
         kThemeAnimationDuration;
-export 'package:flutter/widgets.dart' hide TextBox;
 export 'package:scroll_pos/scroll_pos.dart';
 
 export 'l10n/extension/fluent_localizations_extension.dart';
@@ -73,6 +53,7 @@ export 'src/controls/navigation/breadcrumb_bar.dart';
 export 'src/controls/navigation/navigation_view/title_bar.dart';
 export 'src/controls/navigation/navigation_view/view.dart';
 export 'src/controls/navigation/tab_view/tab_view.dart';
+export 'src/controls/navigation/tab_view/tab_view_controller.dart';
 export 'src/controls/navigation/tree_view.dart';
 export 'src/controls/pickers/calendar_view.dart';
 export 'src/controls/pickers/color_picker/color_picker.dart';

@@ -1,3 +1,139 @@
+## [next]
+
+* fix: Flyouts use the themes around their target, such as a nested `FluentTheme`, instead of the themes above the navigator. ([#1385](https://github.com/bdlukaa/fluent_ui/pull/1385))
+* fix: `TimePicker` pads minutes to two digits, for example "05" instead of "5". ([#1384](https://github.com/bdlukaa/fluent_ui/pull/1384))
+
+## 4.18.1
+
+- feat: Improved `Flyout` with smoother animations ([#1363](https://github.com/bdlukaa/fluent_ui/pull/1363))
+* fix: `ComboBox` popups no longer scope a semantics route, which made opening one allocate about 1 GB on Windows ([#1364](https://github.com/bdlukaa/fluent_ui/issues/1364)).
+
+## 4.18.0
+
+* feat: Add `TabView.automaticallyKeepAlive` (defaults to `true`). Set it to `false` to let each tab body use `AutomaticKeepAliveClientMixin` to control its own lifetime.
+* **BREAKING** perf: Tree-shake `FluentIcons` and `WindowsIcons` glyphs ([#1375](https://github.com/bdlukaa/fluent_ui/pull/1375)). Both classes are annotated with `@staticIconProvider`, so release builds include only the glyphs an app uses instead of the entire fonts.
+  - On non-Windows platforms, a `WindowsIcon` without `fallbackIcon` now renders the specified `WindowsIcons` glyph. It no longer looks up a same-named `FluentIcons` glyph, since that lookup retained every glyph from both fonts. Controls in this package provide their fallbacks explicitly and are unchanged.
+  - Name-based fallback lookup is available from `package:fluent_ui/windows_icon_fallback.dart`. Importing it retains both fonts in full.
+
+  Migration:
+
+  ```dart
+  // Before
+  const WindowsIcon(WindowsIcons.add)
+
+  // After
+  const WindowsIcon(WindowsIcons.add, fallbackIcon: FluentIcons.add)
+
+  // Or restore name-based fallback for every WindowsIcon before runApp
+  import 'package:fluent_ui/windows_icon_fallback.dart';
+
+  WindowsIcon.fallbackResolver = fluentIconFallback;
+  ```
+
+* feat: Display icons in DevTools ([#1365](https://github.com/bdlukaa/fluent_ui/pull/1365)).
+* fix: Use Fluent icons in `InfoBar` instead of Material icons ([#1366](https://github.com/bdlukaa/fluent_ui/pull/1366)).
+* fix: Avoid Material localizations in `TabView` ([#1367](https://github.com/bdlukaa/fluent_ui/pull/1367)).
+* fix: Keep `PaneItem` titles visible in open navigation panes narrower than approximately 226 px ([#1370](https://github.com/bdlukaa/fluent_ui/pull/1370)).
+* feat/fix: Add `CommandBarThemeData`, `ButtonThemeData.smallIconButtonStyle`, and `RadioButton.toggleable`; fix `TextBox` selection-control recreation, `CommandBar` overflow-menu padding and sizing, `Tooltip.useMousePosition` in nested overlays, and compact `NavigationPane` spacing ([#1374](https://github.com/bdlukaa/fluent_ui/pull/1374)).
+  - `CommandBarThemeData`, configured through `FluentThemeData.commandBarTheme` or `CommandBarTheme`, controls the padding and open/closed decorations of the frame around `CommandBar` items.
+  - `smallIconButtonStyle` styles small and tiny `IconButton`s, including buttons in `TextBox` and `PasswordBox`, and falls back to `iconButtonStyle`.
+  - When `RadioButton.toggleable` is true, selecting the selected radio button again calls `RadioGroup.onChanged` with `null`. It defaults to `false`.
+  - `TextBox` and controls built on it no longer recreate default selection controls on each build, avoiding disposal of visible selection handles while their overlay is building. Affected controls include `AutoSuggestBox`, `EditableComboBox`, `NumberBox`, `PasswordBox`, and `TextFormBox`.
+  - The `CommandBar` overflow menu now matches `MenuFlyout` padding and item margins, and sizes to its content between 160 and 480 px. Long items can expand the menu beyond its previous 320 px limit.
+  - `Tooltip.useMousePosition` now positions the tooltip correctly when the nearest overlay is offset from the window origin, such as in a nested `Navigator`.
+  - Opening a compact `NavigationPane` no longer shifts its toggle and footer items or adds a second 6 px gap below the toggle.
+* fix: Correctly render `Acrylic` in flyouts and overlays ([#1376](https://github.com/bdlukaa/fluent_ui/pull/1376); [#719](https://github.com/bdlukaa/fluent_ui/issues/719)).
+* **BREAKING** `TabView` now requires a `TabViewController`, which owns its tabs and selected index ([#1377](https://github.com/bdlukaa/fluent_ui/pull/1377); [#1349](https://github.com/bdlukaa/fluent_ui/issues/1349)).
+
+  Migration:
+
+  ```dart
+  // Before
+  TabView(
+    tabs: [ ... ],
+    currentIndex: currentIndex,
+    onChanged: (index) => setState(() => currentIndex = index),
+    onReorder: (oldIndex, newIndex) {
+      final tab = tabs.removeAt(oldIndex);
+      tabs.insert(newIndex, tab);
+    },
+  )
+
+  // After
+  final controller = TabViewController(
+    initialTabs: [ ... ],
+  );
+
+  TabView(
+    controller: controller,
+    onChanged: (index) {
+      // The controller has already selected index.
+    },
+  )
+  ```
+
+  - Create the controller in `State.initState` and dispose of it in `State.dispose`.
+  - Replace selection state updates with `controller.select(index)`. The optional `onChanged` callback runs after the controller updates its selection.
+  - `Tab.onClosed` still only requests a close. Remove the tab in that callback with `controller.removeAt(controller.tabs.indexOf(tab))`.
+  - Replace `onReorder` list mutations with `controller.move(oldIndex, newIndex)`. Drag reordering updates the controller automatically.
+  - Add tabs from `onNewPressed` with `controller.add(tab)`; the callback does not add a tab automatically.
+* fix: Pressing a `TreeViewItem` with a detached `FocusNode` no longer throws before selection or invocation, and the item can still be selected later through keyboard focus ([#1378](https://github.com/bdlukaa/fluent_ui/pull/1378)).
+* fix: Correctly merge the `TextBox` semantics node ([#1379](https://github.com/bdlukaa/fluent_ui/pull/1379)).
+* fix: Prevent `StickyNavigationIndicator` from drawing on the pane toggle, search button, or `PaneItemAction`s when no navigation item is selected ([#1380](https://github.com/bdlukaa/fluent_ui/pull/1380)).
+
+## 4.17.0
+
+- refactor: Align `Acrylic` with WinUI behavior, including theme-driven tint and luminosity resources, corrected fallback rendering, and improved material composition ([#1362](https://github.com/bdlukaa/fluent_ui/pull/1362))
+- feat: add logical start/end overflow direction support to `DynamicOverflow` ([#1359](https://github.com/bdlukaa/fluent_ui/pull/1359))
+- refactor: `CommandBar` now uses an anchored, CommandBar-owned overflow popup with stable layout, end alignment, outside-tap dismissal, keyboard/touch-friendly interaction, and WinUI-inspired presenter styling ([#1359](https://github.com/bdlukaa/fluent_ui/pull/1359))
+  - dynamically overflowed primary commands remain in the primary command collection and retain their labels, shortcut/help text, enabled state, and semantics when shown in the overflow menu
+  - overflow presenter sizing, acrylic backgrounds, borders, and CommandBar colors now follow the native WinUI CommandBar theme resources
+  - fix: secondary CommandBar menus open correctly on touch platforms, including iOS, and tapping outside the menu no longer activates controls behind it
+- refactor: Rework `ComboBox`. Rebuilt the popup using Flutter overlay infrastructure with viewport-aware positioning, configurable popup constraints, variable-height items, text scaling support, keyboard navigation, type-ahead search, and open/close callbacks. ([#1360](https://github.com/bdlukaa/fluent_ui/pull/1360), [#485](https://github.com/bdlukaa/fluent_ui/issues/485), [#1007](https://github.com/bdlukaa/fluent_ui/issues/1007), [#1230](https://github.com/bdlukaa/fluent_ui/issues/1230), and [#1256](https://github.com/bdlukaa/fluent_ui/issues/1256))
+- refactor: Flutter 3.47.1 support ([#1353](https://github.com/bdlukaa/fluent_ui/pull/1353))
+  - migrate Material UI imports to the standalone `material_ui` package. [learn more](https://flutter.dev/blog/decoupling-material-cupertino)
+- fix: skip hidden `TitleBar` children when collecting semantics ([#1354](https://github.com/bdlukaa/fluent_ui/pull/1354))
+- fix: `TitleBar` sizing on minimal pane ([#1308](https://github.com/bdlukaa/fluent_ui/issues/1308))
+- refactor: Rework `ScaffoldPage` ([#1358](https://github.com/bdlukaa/fluent_ui/pull/1358))
+  - `ScaffoldPage` is now a stateless page-content shell. Its `padding` applies consistently to the page's header, content, and footer, while the default horizontal padding follows Fluent adaptive margins (12 px in compact layouts and 24 px otherwise).
+  - `bottomBar` is now `footer`.
+  - `ScaffoldPage.withPadding` was removed. Use `ScaffoldPage(padding: ..., content: ...)` instead.
+  - `PageHeader.padding` and `PageHeader.horizontalPadding` were removed. Page-level spacing belongs to `ScaffoldPage`; remove calls to `PageHeader.horizontalPadding(context)` and configure `ScaffoldPage.padding` when custom spacing is needed.
+  - `PageHeader` no longer controls page geometry. At compact widths, its command bar moves below the title so long titles and large text scales can wrap without overflowing.
+
+  Migration:
+
+  ```dart
+  // Before
+  ScaffoldPage(
+    header: PageHeader(
+      title: const Text('Settings'),
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+    ),
+    bottomBar: const CommandBar(items: []),
+    content: const SettingsView(),
+  );
+
+  // After
+  ScaffoldPage(
+    header: const PageHeader(title: Text('Settings')),
+    footer: const CommandBar(items: []),
+    padding: const EdgeInsets.symmetric(horizontal: 32),
+    content: const SettingsView(),
+  );
+  ```
+
+  For scrollable pages, continue to use `ScaffoldPage.scrollable`; it now follows the same page-level padding semantics as the regular constructor.
+- fix: `ComboBox` no longer throws a layout assertion when opened while fully aligned to the bottom edge of the viewport ([#1350](https://github.com/bdlukaa/fluent_ui/issues/1350))
+- refactor: Progress Widgets Update
+  - fix: `ProgressBar` and `ProgressRing` do not consume excessive CPU ([#1270](https://github.com/bdlukaa/fluent_ui/issues/1270))
+  - fix: `ProgressBar` correctly handle small parents ([#1270](https://github.com/bdlukaa/fluent_ui/issues/969))
+- refactor: `NavigationView` ([https://github.com/bdlukaa/fluent_ui/pull/1361](#1361))
+  - feat: configurable adaptive thresholds, coherent pane open/close APIs, item invocation events, non-selecting items, custom item content builders, and independent tooltip and semantics labels
+  - fix: preserve pages that opt into `AutomaticKeepAliveClientMixin` without retaining every navigation page
+  - fix: prevent pane item overflow throughout compact, expanded, and minimal resize transitions
+  - fix: honor `NavigationPane.toggleable` without reserving a hidden toggle-button slot
+
 ## 4.16.1
 
 - fix: `ComboBox` no longer throws when opening a dropdown with a single item ([#1347](https://github.com/bdlukaa/fluent_ui/pull/1347))

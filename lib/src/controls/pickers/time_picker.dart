@@ -6,6 +6,20 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 
+/// Describes how hours are formatted.
+enum HourFormat {
+  /// Zero-padded two-digit 24-hour format ranging from "00" to "23".
+  // ignore: constant_identifier_names
+  HH,
+
+  /// Non-padded variable-length 24-hour format ranging from "0" to "23".
+  H,
+
+  /// Non-padded variable-length hour in day period format ranging from "1" to
+  /// "12".
+  h,
+}
+
 String _formatHour(int hour, String locale) {
   return DateFormat.H(locale).format(
     DateTime(
@@ -17,8 +31,11 @@ String _formatHour(int hour, String locale) {
   );
 }
 
+/// Formats [minute] as two digits, such as "05", in [locale]'s digits.
+///
+/// `DateFormat.m` doesn't pad: it formats 5 minutes as "5".
 String _formatMinute(int minute, String locale) {
-  return DateFormat.m(locale).format(
+  return DateFormat('mm', locale).format(
     DateTime(
       0, // year
       0, // month
@@ -152,7 +169,6 @@ class TimePicker extends StatefulWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties
-      ..add(DiagnosticsProperty<DateTime>('selected', selected, ifNull: 'now'))
       ..add(
         EnumProperty<HourFormat>(
           'hourFormat',
@@ -161,7 +177,7 @@ class TimePicker extends StatefulWidget {
         ),
       )
       ..add(
-        DiagnosticsProperty(
+        DiagnosticsProperty<EdgeInsetsGeometry>(
           'contentPadding',
           contentPadding,
           defaultValue: kPickerContentPadding,
@@ -183,7 +199,9 @@ class TimePicker extends StatefulWidget {
           defaultValue: kPickerPopupHeight,
         ),
       )
-      ..add(IntProperty('minuteIncrement', minuteIncrement, defaultValue: 1));
+      ..add(IntProperty('minuteIncrement', minuteIncrement, defaultValue: 1))
+      ..add(DiagnosticsProperty<TextStyle>('headerStyle', headerStyle))
+      ..add(DiagnosticsProperty<Locale>('locale', locale));
   }
 }
 
@@ -318,9 +336,11 @@ class TimePickerState extends State<TimePicker>
               duration: theme.fastAnimationDuration,
               curve: theme.animationCurve,
               constraints: BoxConstraints(
-                minHeight:
-                    (kPickerHeight + theme.visualDensity.baseSizeAdjustment.dy)
-                        .clamp(0.0, double.infinity),
+                minHeight: clampDouble(
+                  kPickerHeight + theme.visualDensity.baseSizeAdjustment.dy,
+                  0,
+                  double.infinity,
+                ),
               ),
               decoration: kPickerDecorationBuilder(context, states),
               child: DefaultTextStyle.merge(

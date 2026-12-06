@@ -1,4 +1,5 @@
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/foundation.dart';
 
 /// Eyeballed value from Windows Home 11.
 const kFlyoutMinConstraints = BoxConstraints(minWidth: 118);
@@ -16,7 +17,7 @@ class FlyoutContent extends StatelessWidget {
     super.key,
     this.color,
     this.shape,
-    this.padding = const EdgeInsetsDirectional.all(8),
+    this.padding = const EdgeInsetsDirectional.all(18),
     this.shadowColor = Colors.black,
     this.elevation = 8.0,
     this.constraints = kFlyoutMinConstraints,
@@ -28,7 +29,8 @@ class FlyoutContent extends StatelessWidget {
 
   /// The background color of the box.
   ///
-  /// If null, [FluentThemeData.menuColor] is used by default
+  /// An optional source-over overlay above the theme's Acrylic material.
+  /// If null, no extra fill is applied. Opaque colors hide the translucency.
   final Color? color;
 
   /// The shape to fill the [color] of the box.
@@ -61,6 +63,28 @@ class FlyoutContent extends StatelessWidget {
   final bool useAcrylic;
 
   @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(ColorProperty('color', color))
+      ..add(DiagnosticsProperty<ShapeBorder>('shape', shape))
+      ..add(DiagnosticsProperty<EdgeInsetsGeometry>('padding', padding))
+      ..add(
+        ColorProperty('shadowColor', shadowColor, defaultValue: Colors.black),
+      )
+      ..add(DoubleProperty('elevation', elevation, defaultValue: 8.0))
+      ..add(DiagnosticsProperty<BoxConstraints>('constraints', constraints))
+      ..add(
+        FlagProperty(
+          'useAcrylic',
+          value: useAcrylic,
+          defaultValue: true,
+          ifFalse: 'acrylic disabled',
+        ),
+      );
+  }
+
+  @override
   Widget build(BuildContext context) {
     assert(debugCheckHasFluentTheme(context));
     assert(debugCheckHasDirectionality(context));
@@ -87,15 +111,15 @@ class FlyoutContent extends StatelessWidget {
     }();
 
     final content = Acrylic(
-      tintAlpha: !useAcrylic ? 1.0 : null,
       shape: resolvedShape,
+      // Flyout presenters use the explicit transient brush resource, not
+      // Acrylic's backwards-compatible automatic luminosity calculation.
+      luminosityAlpha: theme.acrylicLuminosityOpacity,
       child: Container(
         constraints: constraints,
-        decoration: ShapeDecoration(
-          color: color ?? theme.menuColor.withValues(alpha: kMenuColorOpacity),
-          shape: resolvedShape,
-        ),
-        padding: padding,
+        color: color,
+        // ShapeDecoration previously supplied this border inset implicitly.
+        padding: padding.add(resolvedShape.dimensions),
         child: DefaultTextStyle.merge(
           style: theme.typography.body,
           child: child,
@@ -103,17 +127,19 @@ class FlyoutContent extends StatelessWidget {
       ),
     );
 
+    final result = useAcrylic ? content : DisableAcrylic(child: content);
+
     if (elevation > 0.0) {
       return PhysicalModel(
         elevation: elevation,
         color: Colors.transparent,
         borderRadius: resolvedBorderRadius?.resolve(textDirection),
         shadowColor: shadowColor,
-        child: content,
+        child: result,
       );
     }
 
-    return content;
+    return result;
   }
 }
 
@@ -183,6 +209,41 @@ class FlyoutListTile extends StatelessWidget {
 
   /// Whether this tile is enabled.
   bool get isEnabled => onPressed != null;
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(ObjectFlagProperty.has('onPressed', onPressed))
+      ..add(ObjectFlagProperty.has('onLongPress', onLongPress))
+      ..add(ObjectFlagProperty.has('icon', icon))
+      ..add(ObjectFlagProperty.has('trailing', trailing))
+      ..add(ObjectFlagProperty.has('focusNode', focusNode))
+      ..add(
+        FlagProperty(
+          'autofocus',
+          value: autofocus,
+          defaultValue: false,
+          ifTrue: 'autofocus',
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'selected',
+          value: selected,
+          defaultValue: false,
+          ifTrue: 'selected',
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'showSelectedIndicator',
+          value: showSelectedIndicator,
+          defaultValue: true,
+          ifFalse: 'selection indicator hidden',
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {

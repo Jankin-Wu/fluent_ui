@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'dart:ui';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -397,6 +399,116 @@ class NumberBox<T extends num> extends StatefulWidget {
   static num? defaultParse(String text) => num.tryParse(text);
 
   @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(ObjectFlagProperty<FocusNode?>.has('focusNode', focusNode))
+      ..add(
+        EnumProperty<SpinButtonPlacementMode>(
+          'mode',
+          mode,
+          defaultValue: SpinButtonPlacementMode.compact,
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'clearButton',
+          value: clearButton,
+          defaultValue: true,
+          ifFalse: 'clear button disabled',
+        ),
+      )
+      ..add(
+        DiagnosticsProperty<num>('smallChange', smallChange, defaultValue: 1),
+      )
+      ..add(
+        DiagnosticsProperty<num>('largeChange', largeChange, defaultValue: 10),
+      )
+      ..add(
+        DiagnosticsProperty<Duration?>(
+          'interval',
+          interval,
+          defaultValue: const Duration(milliseconds: 100),
+        ),
+      )
+      ..add(IntProperty('precision', precision))
+      ..add(
+        FlagProperty('hasPattern', value: pattern != null, ifTrue: 'pattern'),
+      )
+      ..add(
+        FlagProperty(
+          'hasFormatter',
+          value: formatter != null,
+          ifTrue: 'formatter',
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'hasCustomFormat',
+          value: format != null,
+          ifTrue: 'format',
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'hasCustomParse',
+          value: parse != defaultParse,
+          ifTrue: 'parse',
+        ),
+      )
+      ..add(ObjectFlagProperty<num?>.has('min', min))
+      ..add(ObjectFlagProperty<num?>.has('max', max))
+      ..add(
+        FlagProperty(
+          'allowExpressions',
+          value: allowExpressions,
+          defaultValue: false,
+          ifTrue: 'expressions enabled',
+        ),
+      )
+      ..add(ObjectFlagProperty<Widget?>.has('leadingIcon', leadingIcon))
+      ..add(
+        FlagProperty(
+          'autofocus',
+          value: autofocus,
+          defaultValue: false,
+          ifTrue: 'autofocus',
+        ),
+      )
+      ..add(IntProperty('inputFormatterCount', inputFormatters?.length ?? 0))
+      ..add(
+        FlagProperty(
+          'enabled',
+          value: onChanged != null,
+          defaultValue: true,
+          ifFalse: 'disabled',
+        ),
+      )
+      ..add(
+        EnumProperty<TextAlign?>(
+          'textAlign',
+          textAlign,
+          defaultValue: TextAlign.start,
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'enableInteractiveSelection',
+          value: enableInteractiveSelection,
+          defaultValue: true,
+          ifFalse: 'interactive selection disabled',
+        ),
+      )
+      ..add(
+        EnumProperty<DragStartBehavior>(
+          'dragStartBehavior',
+          dragStartBehavior,
+          defaultValue: DragStartBehavior.start,
+        ),
+      );
+  }
+
+  @override
   State<NumberBox<T>> createState() => NumberBoxState<T>();
 }
 
@@ -546,10 +658,12 @@ class NumberBoxState<T extends num> extends State<NumberBox<T>> {
         if (boxContext == null) return const SizedBox.shrink();
         final box = boxContext.findRenderObject()! as RenderBox;
         final isRtl = Directionality.of(context) == TextDirection.rtl;
-        final overlayHeight =
-            (kNumberBoxOverlayHeight +
-                    FluentTheme.of(context).visualDensity.baseSizeAdjustment.dy)
-                .clamp(0.0, double.infinity);
+        final overlayHeight = clampDouble(
+          kNumberBoxOverlayHeight +
+              FluentTheme.of(context).visualDensity.baseSizeAdjustment.dy,
+          0,
+          double.infinity,
+        );
 
         final Widget child = PositionedDirectional(
           width: kNumberBoxOverlayWidth,
@@ -608,7 +722,10 @@ class NumberBoxState<T extends num> extends State<NumberBox<T>> {
       if (widget.clearButton && _hasPrimaryFocus) ...[
         IconButton(
           key: _clearButtonKey,
-          icon: const WindowsIcon(WindowsIcons.clear),
+          icon: const WindowsIcon(
+            WindowsIcons.clear,
+            fallbackIcon: FluentIcons.clear,
+          ),
           onPressed: _clearValue,
           focusable: false,
         ),
@@ -621,13 +738,19 @@ class NumberBoxState<T extends num> extends State<NumberBox<T>> {
         textFieldSuffix.addAll([
           _SpinButton(
             buttonKey: _incrementButtonKey,
-            icon: const WindowsIcon(WindowsIcons.chevron_up),
+            icon: const WindowsIcon(
+              WindowsIcons.chevron_up,
+              fallbackIcon: FluentIcons.chevron_up,
+            ),
             onAction: widget.onChanged != null ? incrementSmall : null,
             interval: widget.interval,
           ),
           _SpinButton(
             buttonKey: _decrementButtonKey,
-            icon: const WindowsIcon(WindowsIcons.chevron_down),
+            icon: const WindowsIcon(
+              WindowsIcons.chevron_down,
+              fallbackIcon: FluentIcons.chevron_down,
+            ),
             onAction: widget.onChanged != null ? decrementSmall : null,
             interval: widget.interval,
           ),
@@ -913,9 +1036,11 @@ class _NumberBoxCompactOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     assert(debugCheckHasFluentTheme(context));
     final theme = FluentTheme.of(context);
-    final overlayHeight =
-        (kNumberBoxOverlayHeight + theme.visualDensity.baseSizeAdjustment.dy)
-            .clamp(0.0, double.infinity);
+    final overlayHeight = clampDouble(
+      kNumberBoxOverlayHeight + theme.visualDensity.baseSizeAdjustment.dy,
+      0,
+      double.infinity,
+    );
 
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 10),
@@ -939,13 +1064,21 @@ class _NumberBoxCompactOverlay extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _SpinButton(
-                  icon: const WindowsIcon(WindowsIcons.chevron_up, size: 16),
+                  icon: const WindowsIcon(
+                    WindowsIcons.chevron_up,
+                    fallbackIcon: FluentIcons.chevron_up,
+                    size: 16,
+                  ),
                   onAction: onIncrement,
                   interval: interval,
                   iconButtonMode: IconButtonMode.large,
                 ),
                 _SpinButton(
-                  icon: const WindowsIcon(WindowsIcons.chevron_down, size: 16),
+                  icon: const WindowsIcon(
+                    WindowsIcons.chevron_down,
+                    fallbackIcon: FluentIcons.chevron_down,
+                    size: 16,
+                  ),
                   onAction: onDecrement,
                   interval: interval,
                   iconButtonMode: IconButtonMode.large,
